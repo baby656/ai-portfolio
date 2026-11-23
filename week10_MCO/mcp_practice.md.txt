@@ -1,0 +1,6 @@
+# 实验3 MCP实践
+## 1.配置记录
+客户端：最小 python demo_client 客户端
+MCP 服务配置 JSON：
+```json
+{"mcpServers": {"hsk-tools": {"command": "python", "args": ["hsk_mcp_server.py"]}}}

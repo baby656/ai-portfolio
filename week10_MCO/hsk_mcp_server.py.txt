@@ -1,0 +1,48 @@
+try:
+    from mcp.server.fastmcp import FastMCP      # mcp 1.x
+except ImportError:
+    try:
+        from mcp.server import MCPServer as FastMCP   # mcp 2.x
+    except ImportError:
+        raise SystemExit(
+            "未找到 MCP 服务端库。请先安装：pip install \"mcp[cli]\"\n"
+            "（若使用 mcp 2.x，本文件会自动改用 MCPServer，无需改代码。）")
+
+import csv
+import os
+
+def _rows():
+    csv_path = os.path.join(os.path.dirname(__file__), "data", "生词表.csv")
+    with open(csv_path, encoding="utf-8") as f:
+        reader = csv.DictReader(f)
+        return list(reader)
+
+mcp = FastMCP("hsk-tools")
+
+@mcp.tool()
+def hsk_level(word: str) -> str:
+    """查询某个词属于 HSK 几级。"""
+    for row in _rows():
+        if row["词汇"].strip() == str(word).strip():
+            return "%s -> %s 级" % (word, row["HSK等级"])
+    return "未找到 %s" % word
+
+@mcp.tool()
+def list_by_level(level: str) -> str:
+    """列出某一 HSK 等级的全部词汇。"""
+    out = [row["词汇"] for row in _rows() if row["HSK等级"] == str(level).strip()]
+    return "、".join(out) if out else "该等级暂无词汇"
+
+# ==========新增第三个工具 count_by_level（作业2已完成）==========
+@mcp.tool()
+def count_by_level(level: str) -> str:
+    """统计指定HSK等级的词汇总数量。
+    :param level: HSK等级字符串，例如"3"
+    :return: 返回该等级词汇数目
+    """
+    words = [row["词汇"] for row in _rows() if row["HSK等级"] == str(level).strip()]
+    return f"HSK {level}级一共有 {len(words)} 个词汇"
+
+
+if __name__ == "__main__":
+    mcp.run()

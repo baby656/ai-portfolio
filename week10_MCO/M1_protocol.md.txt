@@ -1,0 +1,25 @@
+# M1会话协议草案
+## ①事件类型与字段
+每条协议事件包含字段：
+- session_id：会话唯一 ID，区分不同用户会话
+- seq：序列号，单调递增，每条消息唯一序号，用于去重、断线补发
+- ts：时间戳，事件产生时间
+- type：事件类型，例如：user_input、tool_call、agent_response、interrupt 打断事件
+- payload：事件负载，存放业务数据，如用户文本、工具参数、返回结果。
+
+## ②状态机
+状态流转：idle → listening → thinking → tool_calling → speaking → idle
+- idle：空闲等待新会话
+- listening：接收用户输入
+- thinking：模型推理思考
+- tool_calling：执行工具调用
+- speaking：输出回复给用户
+- 打断逻辑：任意中间状态收到 interrupt 事件，可以直接跳转回 idle，丢弃未完成任务。
+
+## ③权威与幂等
+1. 服务端为会话状态唯一权威，客户端状态只做展示，以服务端为准。
+2. 使用 seq 序列号实现幂等：收到相同 seq 的事件直接丢弃，避免重复处理重复请求。
+
+## ④断线语义
+客户端断线重连时，上报本地已经收到的最大 seq 序列号；
+服务端收到重连请求，把大于该 seq 的未推送事件补发，补齐会话上下文。
