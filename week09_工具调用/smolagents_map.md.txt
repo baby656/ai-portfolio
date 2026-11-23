@@ -1,0 +1,15 @@
+# smolagents 映射对照表
+|我写的tool_agent.py|smolagents对应组件|
+|---|---|
+|TOOLS字典：名字→函数|@tool装饰器，生成Tool对象传入ToolCallingAgent(tools=[...])|
+|SYS提示词要求输出JSON|ToolCallingAgent内置tool‑calling提示模板prompts/toolcalling_agent.yaml|
+|parse_calls剥围栏、正则抓JSON|框架内部ChatMessageToolCall解析，无需手写正则|
+|TOOLS[name](*args)执行+异常兜底|框架完成参数校验，调用工具并把结果存入消息历史|
+|run()手动回喂 + max_calls收口|MultiStepAgent框架内部管理多步循环、步数、终止条件|
+
+## 反思（约300字）
+手写tool_agent.py实现的工具智能体，所有环节完全透明。工具注册、JSON容错解析、工具调用执行、消息回喂、循环终止全部由自己编码实现，我们掌握全部控制权，能够观察模型每一步输出、解析失败、工具报错等全部细节，便于调试与教学。缺点是需要自己处理大量容错逻辑，比如模型输出markdown围栏、参数格式错误、循环次数控制，开发工作量大。
+
+smolagents框架把解析、参数校验、循环管理全部封装好了，开发效率高，只需要用@tool装饰函数就可以快速搭建Agent。但是底层细节被抽象封装，模型中间决策过程被隐藏，如果遇到调用异常，排查难度会上升。
+
+学习顺序应该先手写理解Function Calling完整流程，看懂每一步发生了什么，再使用成熟框架。不能直接上手框架，否则会不理解框架内部帮我们屏蔽了哪些安全风险和边界问题。例如本课程禁止裸eval，对应smolagents中CodeAgent能力很强但风险高，只适合受控环境使用。

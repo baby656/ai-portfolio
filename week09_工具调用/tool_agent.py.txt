@@ -1,0 +1,159 @@
+import os
+import csv
+import json
+import re
+import ast
+import operator
+from datetime import datetime
+from openai import OpenAI
+from dotenv import load_dotenv
+
+load_dotenv()
+
+VOCAB = os.path.join("data", "生词表.csv")
+
+client = OpenAI(
+    api_key=os.getenv("DEEPSEEK_API_KEY"),
+    base_url=os.getenv("DEEPSEEK_BASE_URL", "https://api.deepseek.com/v1")
+)
+MODEL = os.getenv("DEEPSEEK_MODEL", "deepseek-chat")
+
+# ----------------------工具定义----------------------
+def get_time():
+    """获取当前系统时间，无参数"""
+    return str(datetime.now())
+
+_OPS = {
+    ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul,
+    ast.Div: operator.truediv, ast.Pow: operator.pow, ast.Mod: operator.mod,
+    ast.USub: operator.neg, ast.UAdd: operator.pos,
+}
+
+def _eval_node(node):
+    if isinstance(node, ast.Expression):
+        return _eval_node(node.body)
+    if isinstance(node, ast.Constant) and isinstance(node.value, (int, float)):
+        return node.value
+    if isinstance(node, ast.BinOp) and type(node.op) in _OPS:
+        return _OPS[type(node.op)](_eval_node(node.left), _eval_node(node.right))
+    if isinstance(node, ast.UnaryOp) and type(node.op) in _OPS:
+        return _OPS[type(node.op)](_eval_node(node.operand))
+    raise ValueError("只允许数字与 + - * / ** % 运算")
+
+def calc(expr):
+    """安全四则运算工具，禁止eval"""
+    try:
+        return str(_eval_node(ast.parse(str(expr), mode="eval")))
+    except ZeroDivisionError:
+        return "错误：除数为 0"
+    except Exception as e:
+        return "拒绝计算：%s" % e
+
+def hsk_level(word):
+    """查询词语HSK等级"""
+    with open(VOCAB, encoding="utf-8") as f:
+        for row in csv.DictReader(f):
+            if row["词汇"].strip() == str(word).strip():
+                return f"{word} 是 {row['HSK等级']} 级"
+    return f"未找到 {word}"
+
+# ==========作业2新增第4个工具：课文难度评估============
+def text_difficulty(text: str, target_hsk: str):
+    """
+    第4个工具：课文生词覆盖率、超纲词检测
+    :param text: 输入课文文本
+    :param target_hsk: 目标HSK等级，例如"3"
+    :return: 覆盖率，超纲词列表
+    """
+    # 加载词表
+    vocab_dict = {}
+    with open(VOCAB, encoding="utf-8") as f:
+        for row in csv.DictReader(f):
+            vocab_dict[row["词汇"].strip()] = row["HSK等级"].strip()
+
+    # 简单分词（按字符演示，真实可替换分词库）
+    words_in_text = list(set([w for w in text if len(w.strip())>0]))
+    known = 0
+    out_of_scope = []
+    for w in words_in_text:
+        lv = vocab_dict.get(w)
+        if lv is None:
+            out_of_scope.append(w)
+        elif int(lv) <= int(target_hsk):
+            known +=1
+        else:
+            out_of_scope.append(w)
+    total = len(words_in_text)
+    coverage = known / total if total>0 else 0.0
+    return f"目标HSK{target_hsk}，生词覆盖率：{coverage:.2%}；超纲词：{out_of_scope}"
+
+TOOLS = {
+    "get_time": get_time,
+    "calc": calc,
+    "hsk_level": hsk_level,
+    "text_difficulty": text_difficulty
+}
+
+SYS = ("你是国际中文助教。可用工具："
+       "get_time（查当前时间，无参数）、"
+       "calc（四则运算，如 calc('35*24')）、"
+       "hsk_level（查生词HSK等级，如 hsk_level('把')）、"
+       "text_difficulty(文本,目标HSK等级)评估课文难度。"
+       '如需调用，只输出一行JSON，格式：{"tool": "工具名", "args": [参数]}；'
+       "一次可调用多个工具，绝不编造不存在工具；无需工具直接回答。")
+
+def parse_calls(txt):
+    s = (txt or "").strip()
+    s = s.replace("```json", "").replace("```", "").strip()
+    try:
+        obj = json.loads(s)
+        return [obj] if isinstance(obj, dict) else []
+    except Exception:
+        m = re.search(r"\{.*\}", s, re.S)
+        if m:
+            try:
+                obj = json.loads(m.group())
+                if isinstance(obj, dict):
+                    return [obj]
+            except Exception:
+                pass
+        calls = []
+        for blk in re.findall(r"\{[^{}]*\}", s):
+            try:
+                obj = json.loads(blk)
+            except Exception:
+                continue
+            if isinstance(obj, dict):
+                calls.append(obj)
+        return calls
+
+def run(user_msg, max_calls=2):
+    msgs = [{"role":"system","content":SYS},{"role":"user","content":user_msg}]
+    for _ in range(max_calls):
+        resp = client.chat.completions.create(model=MODEL, messages=msgs)
+        txt = resp.choices[0].message.content
+        calls = [c for c in parse_calls(txt)
+                 if isinstance(c.get("tool"), str) and c.get("tool") in TOOLS]
+        if not calls:
+            return txt
+        results = []
+        for call in calls:
+            args = call.get("args") or []
+            if not isinstance(args, list):
+                results.append(f"工具参数格式错误：{args!r}")
+                continue
+            try:
+                res = TOOLS[call["tool"]](*args)
+                results.append(f"{call['tool']}{args!r} → {res}")
+            except Exception as e:
+                results.append(f"工具执行失败：{e}")
+        msgs += [
+            {"role":"assistant","content":txt},
+            {"role":"user","content":"工具返回：%s。请据此作答。" % "；".join(results)}
+        ]
+    final = client.chat.completions.create(model=MODEL, messages=msgs)
+    return final.choices[0].message.content
+
+
+if __name__ == "__main__":
+    print(run("请依次查询两件事：1.'把'字的HSK等级是多少？2.现在的
