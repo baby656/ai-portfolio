@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>国际中文 · 成语接龙小游戏</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            font-family: "Microsoft YaHei", sans-serif;
+        }
+        body {
+            background-color: #e8f4ff;
+            padding: 30px;
+            max-width: 720px;
+            margin: 0 auto;
+        }
+        h1 {
+            text-align: center;
+            color: #224;
+            font-size: 28px;
+        }
+        .tip {
+            text-align: center;
+            color: #556;
+            margin-bottom: 20px;
+        }
+        .box {
+            background: #ffffff;
+            padding: 24px;
+            border-radius: 14px;
+            box-shadow: 0 3px 10px rgba(0,0,0,0.1);
+        }
+        .show-word {
+            font-size: 26px;
+            font-weight: bold;
+            color: #1a6;
+            margin: 12px 0;
+        }
+        input {
+            width: 100%;
+            padding: 14px;
+            font-size: 18px;
+            border: 2px solid #ccd;
+            border-radius: 8px;
+            margin: 12px 0;
+        }
+        button {
+            padding: 12px 20px;
+            font-size: 17px;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            margin-right: 8px;
+        }
+        .submit-btn {
+            background-color: #3488eb;
+            color: white;
+        }
+        .reset-btn {
+            background-color: #999;
+            color: white;
+        }
+        #result {
+            margin-top: 16px;
+            font-size: 18px;
+            min-height: 30px;
+        }
+        .score {
+            margin-top: 10px;
+            font-size: 20px;
+            font-weight: bold;
+        }
+        .emoji {
+            font-size: 32px;
+        }
+    </style>
+</head>
+<body>
+    <div class="box">
+        <h1>成语接龙</h1>
+        <div class="tip">规则：下一个成语，第一个字必须和上一个成语最后一个字相同！</div>
+
+        <div>当前成语：<span class="show-word" id="currentWord">一心一意</span></div>
+        <div class="score">得分：<span id="score">0</span></div>
+        <div class="emoji" id="emoji">🙂</div>
+
+        <input type="text" id="userInput" placeholder="在这里输入成语">
+        <button class="submit-btn" onclick="checkAnswer()">提交</button>
+        <button class="reset-btn" onclick="resetGame()">重新开始</button>
+
+        <div id="result"></div>
+    </div>
+
+<script>
+    // 成语库
+    const idiomList = [
+        "意气风发", "发扬光大", "大快人心", "心旷神怡",
+        "怡然自得", "得心应手", "手忙脚乱", "乱中取胜",
+        "胜券在握", "握瑾怀瑜", "瑜不掩瑕", "瑕不掩瑜"
+    ];
+
+    let currentIdiom = "一心一意";
+    let score = 0;
+    let usedIdioms = ["一心一意"];
+
+    function checkAnswer() {
+        const inputText = document.getElementById("userInput").value.trim();
+        const resultDom = document.getElementById("result");
+        const emojiDom = document.getElementById("emoji");
+
+        // 1. 空输入判断
+        if (inputText === "") {
+            resultDom.innerText = "请输入一个成语哦！";
+            resultDom.style.color = "#d33";
+            emojiDom.innerText = "😯";
+            return;
+        }
+
+        // 2. 字数不足判断
+        if (inputText.length < 4) {
+            resultDom.innerText = "成语一般是四个字，再试一次！";
+            resultDom.style.color = "#d33";
+            emojiDom.innerText = "🤔";
+            return;
+        }
+
+        // 3. 重复成语判断
+        if (usedIdioms.includes(inputText)) {
+            resultDom.innerText = "这个成语已经用过啦，换一个！";
+            resultDom.style.color = "#d33";
+            emojiDom.innerText = "😅";
+            return;
+        }
+
+        const lastChar = currentIdiom.slice(-1);
+        const firstChar = inputText.slice(0, 1);
+
+        // 4. 首字不匹配判断
+        if (firstChar !== lastChar) {
+            resultDom.innerText = `首字不对！必须是「${lastChar}」开头！`;
+            resultDom.style.color = "#d33";
+            emojiDom.innerText = "❌";
+            return;
+        }
+
+        // 答对！
+        resultDom.innerText = "太棒啦！回答正确！";
+        resultDom.style.color = "#18a858";
+        emojiDom.innerText = "🎉";
+        score += 10;
+        document.getElementById("score").innerText = score;
+
+        usedIdioms.push(inputText);
+        currentIdiom = inputText;
+        document.getElementById("currentWord").innerText = currentIdiom;
+        document.getElementById("userInput").value = "";
+    }
+
+    function resetGame() {
+        currentIdiom = "一心一意";
+        score = 0;
+        usedIdioms = ["一心一意"];
+        document.getElementById("currentWord").innerText = currentIdiom;
+        document.getElementById("score").innerText = score;
+        document.getElementById("result").innerText = "";
+        document.getElementById("userInput").value = "";
+        document.getElementById("emoji").innerText = "🙂";
+    }
+</script>
+</body>
+</html>
